@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-emerald-brand: #046C4E;
+  --color-emerald-deep: #064E3B;
+  --color-navy-brand: #0B2A4A;
+  --color-gold-brand: #B8860B;
+  --color-gold-soft: #C9971F;
+  --color-surface-canvas: #F5F7F6;
+  --color-surface-line: #E0E7E4;
+}
+
+@layer base {
+  body {
+    font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+    background-color: #F5F7F6;
+    color: #11221D;
+  }
+
+  button:not(:disabled),
+  a[href],
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.geometric-pattern {
+  background-image:
+    radial-gradient(circle at 1px 1px, rgba(201, 151, 31, 0.14) 1px, transparent 0),
+    linear-gradient(135deg, rgba(4, 108, 78, 0.04) 25%, transparent 25%),
+    linear-gradient(225deg, rgba(4, 108, 78, 0.04) 25%, transparent 25%);
+  background-size: 28px 28px, 56px 56px, 56px 56px;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .print-container {
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

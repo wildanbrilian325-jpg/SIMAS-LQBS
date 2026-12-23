@@ -1,0 +1,511 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Akun pengguna aplikasi dengan peran RBAC.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "maxLength": 64 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": {
+          "type": "string",
+          "enum": ["superadmin", "pimpinan", "admin_asrama", "musyrif", "ustadz_tahfidz", "bendahara", "kesehatan", "wali_kelas", "wali_santri", "santri", "pending"]
+        },
+        "status": { "type": "string", "enum": ["aktif", "nonaktif"] },
+        "phone": { "type": "string", "maxLength": 32 },
+        "linkedSantriId": { "type": "string", "maxLength": 128 },
+        "linkedPegawaiId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "status"]
+    },
+    "RoleDef": {
+      "title": "RoleDef",
+      "description": "Definisi peran RBAC dan hak akses modul.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "permissions": { "type": "array" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["code", "name", "description"]
+    },
+    "PermissionDef": {
+      "title": "PermissionDef",
+      "description": "Daftar izin modul untuk RBAC.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 60 },
+        "module": { "type": "string", "maxLength": 60 },
+        "label": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["code", "module", "label"]
+    },
+    "Santri": {
+      "title": "Santri",
+      "description": "Data induk santri mukim SMK IT Lampung Qur'anic Bilingual School.",
+      "type": "object",
+      "properties": {
+        "nis": { "type": "string", "maxLength": 32 },
+        "nisn": { "type": "string", "maxLength": 32 },
+        "namaLengkap": { "type": "string", "maxLength": 140 },
+        "jenisKelamin": { "type": "string", "enum": ["L", "P"] },
+        "tempatLahir": { "type": "string", "maxLength": 80 },
+        "tanggalLahir": { "type": "string", "maxLength": 20 },
+        "fotoUrl": { "type": "string", "maxLength": 400 },
+        "alamat": { "type": "string", "maxLength": 300 },
+        "namaAyah": { "type": "string", "maxLength": 120 },
+        "namaIbu": { "type": "string", "maxLength": 120 },
+        "noWaOrtu": { "type": "string", "maxLength": 30 },
+        "asalSekolah": { "type": "string", "maxLength": 120 },
+        "tahunMasuk": { "type": "string", "maxLength": 10 },
+        "kelas": { "type": "string", "maxLength": 30 },
+        "programKeahlian": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["aktif", "cuti", "lulus", "pindah", "keluar"] },
+        "kamarId": { "type": "string", "maxLength": 128 },
+        "nomorKamar": { "type": "string", "maxLength": 40 },
+        "musyrifNama": { "type": "string", "maxLength": 120 },
+        "halaqahId": { "type": "string", "maxLength": 128 },
+        "waliKelasNama": { "type": "string", "maxLength": 120 },
+        "catatanKhusus": { "type": "string", "maxLength": 400 },
+        "waliUid": { "type": "string", "maxLength": 128 },
+        "santriUid": { "type": "string", "maxLength": 128 },
+        "targetJuz": { "type": "number" },
+        "capaianJuz": { "type": "number" },
+        "poinPelanggaran": { "type": "number" }
+      },
+      "required": ["nis", "namaLengkap", "jenisKelamin", "kelas", "programKeahlian", "status"]
+    },
+    "OrangTua": {
+      "title": "OrangTua",
+      "description": "Data orang tua / wali santri.",
+      "type": "object",
+      "properties": {
+        "santriId": { "type": "string", "maxLength": 128 },
+        "namaSantri": { "type": "string", "maxLength": 140 },
+        "namaAyah": { "type": "string", "maxLength": 120 },
+        "namaIbu": { "type": "string", "maxLength": 120 },
+        "noWa": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 160 },
+        "alamat": { "type": "string", "maxLength": 300 },
+        "pekerjaan": { "type": "string", "maxLength": 100 },
+        "waliUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["santriId", "namaAyah", "noWa"]
+    },
+    "Pegawai": {
+      "title": "Pegawai",
+      "description": "Data musyrif, musyrifah, ustadz tahfidz, wali kelas, dan staf pesantren.",
+      "type": "object",
+      "properties": {
+        "nip": { "type": "string", "maxLength": 40 },
+        "namaLengkap": { "type": "string", "maxLength": 140 },
+        "jenisKelamin": { "type": "string", "enum": ["L", "P"] },
+        "jabatan": { "type": "string", "maxLength": 80 },
+        "role": { "type": "string", "maxLength": 40 },
+        "noHp": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["aktif", "nonaktif"] },
+        "userUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["namaLengkap", "jenisKelamin", "jabatan", "status"]
+    },
+    "Asrama": {
+      "title": "Asrama",
+      "description": "Unit asrama putra atau putri.",
+      "type": "object",
+      "properties": {
+        "kode": { "type": "string", "maxLength": 30 },
+        "nama": { "type": "string", "maxLength": 100 },
+        "kategori": { "type": "string", "enum": ["Putra", "Putri"] },
+        "penanggungJawab": { "type": "string", "maxLength": 120 },
+        "keterangan": { "type": "string", "maxLength": 240 }
+      },
+      "required": ["kode", "nama", "kategori"]
+    },
+    "Blok": {
+      "title": "Blok",
+      "description": "Blok, gedung, dan lantai asrama.",
+      "type": "object",
+      "properties": {
+        "asramaId": { "type": "string", "maxLength": 128 },
+        "kode": { "type": "string", "maxLength": 30 },
+        "namaBlok": { "type": "string", "maxLength": 80 },
+        "gedung": { "type": "string", "maxLength": 80 },
+        "jumlahLantai": { "type": "number" }
+      },
+      "required": ["asramaId", "kode", "namaBlok", "gedung"]
+    },
+    "Kamar": {
+      "title": "Kamar",
+      "description": "Data kamar asrama, kapasitas, dan status.",
+      "type": "object",
+      "properties": {
+        "asramaId": { "type": "string", "maxLength": 128 },
+        "blokId": { "type": "string", "maxLength": 128 },
+        "namaAsrama": { "type": "string", "maxLength": 100 },
+        "namaBlok": { "type": "string", "maxLength": 80 },
+        "lantai": { "type": "number" },
+        "nomorKamar": { "type": "string", "maxLength": 40 },
+        "kategori": { "type": "string", "enum": ["Putra", "Putri"] },
+        "kapasitas": { "type": "number" },
+        "terisi": { "type": "number" },
+        "penanggungJawab": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Tersedia", "Penuh", "Perbaikan", "Nonaktif"] },
+        "skorKebersihan": { "type": "number" }
+      },
+      "required": ["nomorKamar", "kategori", "kapasitas", "status"]
+    },
+    "PenempatanSantri": {
+      "title": "PenempatanSantri",
+      "description": "Riwayat penempatan dan mutasi kamar santri.",
+      "type": "object",
+      "properties": {
+        "santriId": { "type": "string", "maxLength": 128 },
+        "namaSantri": { "type": "string", "maxLength": 140 },
+        "kamarAsal": { "type": "string", "maxLength": 40 },
+        "kamarTujuanId": { "type": "string", "maxLength": 128 },
+        "kamarTujuan": { "type": "string", "maxLength": 40 },
+        "tanggal": { "type": "string", "maxLength": 20 },
+        "jenis": { "type": "string", "enum": ["Penempatan Baru", "Mutasi", "Keluar"] },
+        "keterangan": { "type": "string", "maxLength": 240 },
+        "petugas": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["santriId", "namaSantri", "kamarTujuan", "tanggal", "jenis"]
+    },
+    "Kebersihan": {
+      "title": "Kebersihan",
+      "description": "Penilaian kebersihan kamar harian.",
+      "type": "object",
+      "properties": {
+        "kamarId": { "type": "string", "maxLength": 128 },
+        "nomorKamar": { "type": "string", "maxLength": 40 },
+        "tanggal": { "type": "string", "maxLength": 20 },
+        "skor": { "type": "number" },
+        "predikat": { "type": "string", "enum": ["Sangat Bersih", "Bersih", "Cukup", "Perlu Pembinaan"] },
+        "catatan": { "type": "string", "maxLength": 300 },
+        "penilai": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["kamarId", "nomorKamar", "tanggal", "skor", "predikat"]
+    },
+    "Kegiatan": {
+      "title": "Kegiatan",
+      "description": "Master 12 kegiatan harian asrama.",
+      "type": "object",
+      "properties": {
+        "kode": { "type": "string", "maxLength": 40 },
+        "nama": { "type": "string", "maxLength": 100 },
+        "waktuMulai": { "type": "string", "maxLength": 10 },
+        "waktuSelesai": { "type": "string", "maxLength": 10 },
+        "kategori": { "type": "string", "maxLength": 40 },
+        "urutan": { "type": "number" }
+      },
+      "required": ["kode", "nama", "waktuMulai", "waktuSelesai"]
+    },
+    "Absensi": {
+      "title": "Absensi",
+      "description": "Catatan absensi santri per kegiatan harian.",
+      "type": "object",
+      "properties": {
+        "santriId": { "type": "string", "maxLength": 128 },
+        "nis": { "type": "string", "maxLength": 32 },
+        "namaSantri": { "type": "string", "maxLength": 140 },
+        "kelas": { "type": "string", "maxLength": 30 },
+        "tanggal": { "type": "string", "maxLength": 20 },
+        "kegiatanKode": { "type": "string", "maxLength": 40 },
+        "kegiatanNama": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["Hadir", "Izin", "Sakit", "Alfa", "Terlambat"] },
+        "catatan": { "type": "string", "maxLength": 240 },
+        "pencatat": { "type": "string", "maxLength": 120 },
+        "waliUid": { "type": "string", "maxLength": 128 },
+        "santriUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["santriId", "namaSantri", "tanggal", "kegiatanNama", "status"]
+    },
+    "Halaqah": {
+      "title": "Halaqah",
+      "description": "Kelompok halaqah tahfidz dan pembimbing.",
+      "type": "object",
+      "properties": {
+        "nama": { "type": "string", "maxLength": 100 },
+        "pembimbing": { "type": "string", "maxLength": 120 },
+        "pembimbingUid": { "type": "string", "maxLength": 128 },
+        "kategori": { "type": "string", "enum": ["Putra", "Putri"] },
+        "targetSemester": { "type": "string", "maxLength": 80 },
+        "jadwal": { "type": "string", "maxLength": 120 },
+        "lokasi": { "type": "string", "maxLength": 100 },
+        "jumlahSantri": { "type": "number" }
+      },
+      "required": ["nama", "pembimbing", "kategori", "targetSemester"]
+    },
+    "Tahfidz": {
+      "title": "Tahfidz",
+      "description": "Setoran hafalan, murojaah, tahsin, dan ujian Al-Qur'an.",
+      "type": "object",
+      "properties": {
+        "santriId": { "type": "string", "maxLength": 128 },
+        "namaSantri": { "type": "string", "maxLength": 140 },
+        "halaqahId": { "type": "string", "maxLength": 128 },
+        "halaqahNama": { "type": "string", "maxLength": 100 },
+        "tanggal": { "type": "string", "maxLength": 20 },
+        "jenis": { "type": "string", "enum": ["Setoran Hafalan", "Murojaah", "Tahsin", "Ujian Hafalan"] },
+        "juz": { "type": "number" },
+        "surah": { "type": "string", "maxLength": 60 },
+        "ayatAwal": { "type": "number" },
+        "ayatAkhir": { "type": "number" },
+        "nilaiKelancaran": { "type": "number" },
+        "nilaiTajwid": { "type": "number" },
+        "nilaiMakhraj": { "type": "number" },
+        "nilaiAkhir": { "type": "number" },
+        "predikat": { "type": "string", "enum": ["Mumtaz", "Jayyid Jiddan", "Jayyid", "Maqbul", "Perlu Bimbingan"] },
+        "ustadzNama": { "type": "string", "maxLength": 120 },
+        "catatan": { "type": "string", "maxLength": 300 },
+        "waliUid": { "type": "string", "maxLength": 128 },
+        "santriUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["santriId", "namaSantri", "tanggal", "jenis", "juz", "surah", "nilaiAkhir"]
+    },
+    "Pelanggaran": {
+      "title": "Pelanggaran",
+      "description": "Catatan pelanggaran disiplin santri dan poin.",
+      "type": "object",
+      "properties": {
+        "santriId": { "type": "string", "maxLength": 128 },
+        "namaSantri": { "type": "string", "maxLength": 140 },
+        "kelas": { "type": "string", "maxLength": 30 },
+        "tanggal": { "type": "string", "maxLength": 20 },
+        "kategori": { "type": "string", "enum": ["Ringan", "Sedang", "Berat"] },
+        "jenis": { "type": "string", "maxLength": 120 },
+        "poin": { "type": "number" },
+        "pelapor": { "type": "string", "maxLength": 120 },
+        "kronologi": { "type": "string", "maxLength": 400 },
+        "tindakanPembinaan": { "type": "string", "maxLength": 300 },
+        "buktiCatatan": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["Dilaporkan", "Dalam Pembinaan", "Selesai"] },
+        "waliUid": { "type": "string", "maxLength": 128 },
+        "santriUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["santriId", "namaSantri", "tanggal", "kategori", "jenis", "poin", "status"]
+    },
+    "Pembinaan": {
+      "title": "Pembinaan",
+      "description": "Riwayat konseling dan pembinaan santri.",
+      "type": "object",
+      "properties": {
+        "santriId": { "type": "string", "maxLength": 128 },
+        "namaSantri": { "type": "string", "maxLength": 140 },
+        "pelanggaranId": { "type": "string", "maxLength": 128 },
+        "tanggal": { "type": "string", "maxLength": 20 },
+        "pembina": { "type": "string", "maxLength": 120 },
+        "bentukPembinaan": { "type": "string", "maxLength": 200 },
+        "catatanHasil": { "type": "string", "maxLength": 400 },
+        "tindakLanjut": { "type": "string", "maxLength": 240 }
+      },
+      "required": ["santriId", "namaSantri", "tanggal", "pembina", "bentukPembinaan"]
+    },
+    "Perizinan": {
+      "title": "Perizinan",
+      "description": "Perizinan digital santri dengan alur persetujuan 6 tahap.",
+      "type": "object",
+      "properties": {
+        "santriId": { "type": "string", "maxLength": 128 },
+        "namaSantri": { "type": "string", "maxLength": 140 },
+        "kelas": { "type": "string", "maxLength": 30 },
+        "nomorKamar": { "type": "string", "maxLength": 40 },
+        "jenisIzin": { "type": "string", "enum": ["Izin Pulang", "Izin Berobat", "Izin Keluar Sementara", "Izin Keperluan Keluarga", "Izin Kegiatan Sekolah"] },
+        "alasan": { "type": "string", "maxLength": 400 },
+        "penjemput": { "type": "string", "maxLength": 120 },
+        "noHpPenjemput": { "type": "string", "maxLength": 30 },
+        "tanggalMulai": { "type": "string", "maxLength": 20 },
+        "rencanaKembali": { "type": "string", "maxLength": 25 },
+        "waktuKeluarAktual": { "type": "string", "maxLength": 25 },
+        "waktuKembaliAktual": { "type": "string", "maxLength": 25 },
+        "status": { "type": "string", "enum": ["Diajukan", "Terverifikasi Musyrif", "Disetujui", "Ditolak", "Sedang di Luar", "Kembali Tepat Waktu", "Terlambat Kembali"] },
+        "verifikatorMusyrif": { "type": "string", "maxLength": 120 },
+        "penyetujuAdmin": { "type": "string", "maxLength": 120 },
+        "catatanPersetujuan": { "type": "string", "maxLength": 300 },
+        "pemohonUid": { "type": "string", "maxLength": 128 },
+        "waliUid": { "type": "string", "maxLength": 128 },
+        "santriUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["santriId", "namaSantri", "jenisIzin", "alasan", "tanggalMulai", "rencanaKembali", "status"]
+    },
+    "Pembayaran": {
+      "title": "Pembayaran",
+      "description": "Tagihan dan pembayaran bulanan santri.",
+      "type": "object",
+      "properties": {
+        "kodeKuitansi": { "type": "string", "maxLength": 40 },
+        "santriId": { "type": "string", "maxLength": 128 },
+        "nis": { "type": "string", "maxLength": 32 },
+        "namaSantri": { "type": "string", "maxLength": 140 },
+        "kelas": { "type": "string", "maxLength": 30 },
+        "jenis": { "type": "string", "enum": ["SPP Asrama", "Uang Makan", "Uang Kegiatan", "Pembayaran Lainnya"] },
+        "periode": { "type": "string", "maxLength": 30 },
+        "nominal": { "type": "number" },
+        "dibayar": { "type": "number" },
+        "status": { "type": "string", "enum": ["Belum Lunas", "Sebagian", "Lunas"] },
+        "metode": { "type": "string", "maxLength": 40 },
+        "tanggalBayar": { "type": "string", "maxLength": 20 },
+        "bendaharaNama": { "type": "string", "maxLength": 120 },
+        "keterangan": { "type": "string", "maxLength": 240 },
+        "waliUid": { "type": "string", "maxLength": 128 },
+        "santriUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["santriId", "namaSantri", "jenis", "periode", "nominal", "dibayar", "status"]
+    },
+    "TransaksiKeuangan": {
+      "title": "TransaksiKeuangan",
+      "description": "Buku kas pemasukan dan pengeluaran pesantren.",
+      "type": "object",
+      "properties": {
+        "kode": { "type": "string", "maxLength": 40 },
+        "tanggal": { "type": "string", "maxLength": 20 },
+        "tipe": { "type": "string", "enum": ["Pemasukan", "Pengeluaran"] },
+        "kategori": { "type": "string", "maxLength": 80 },
+        "uraian": { "type": "string", "maxLength": 300 },
+        "nominal": { "type": "number" },
+        "metode": { "type": "string", "maxLength": 40 },
+        "pencatat": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["tanggal", "tipe", "kategori", "uraian", "nominal"]
+    },
+    "Kesehatan": {
+      "title": "Kesehatan",
+      "description": "Rekam medis dan pemeriksaan kesehatan santri.",
+      "type": "object",
+      "properties": {
+        "santriId": { "type": "string", "maxLength": 128 },
+        "namaSantri": { "type": "string", "maxLength": 140 },
+        "kelas": { "type": "string", "maxLength": 30 },
+        "tanggal": { "type": "string", "maxLength": 20 },
+        "keluhan": { "type": "string", "maxLength": 300 },
+        "pemeriksaan": { "type": "string", "maxLength": 300 },
+        "diagnosis": { "type": "string", "maxLength": 200 },
+        "obatDiberikan": { "type": "string", "maxLength": 240 },
+        "jadwalKontrol": { "type": "string", "maxLength": 30 },
+        "rujukan": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["Rawat UKS", "Kontrol", "Dirujuk", "Sembuh"] },
+        "petugas": { "type": "string", "maxLength": 120 },
+        "waliUid": { "type": "string", "maxLength": 128 },
+        "santriUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["santriId", "namaSantri", "tanggal", "keluhan", "diagnosis", "status"]
+    },
+    "Obat": {
+      "title": "Obat",
+      "description": "Persediaan obat UKS pesantren.",
+      "type": "object",
+      "properties": {
+        "kode": { "type": "string", "maxLength": 30 },
+        "namaObat": { "type": "string", "maxLength": 120 },
+        "kategori": { "type": "string", "maxLength": 60 },
+        "stok": { "type": "number" },
+        "satuan": { "type": "string", "maxLength": 30 },
+        "kadaluarsa": { "type": "string", "maxLength": 20 },
+        "keterangan": { "type": "string", "maxLength": 200 }
+      },
+      "required": ["kode", "namaObat", "stok", "satuan"]
+    },
+    "Pengumuman": {
+      "title": "Pengumuman",
+      "description": "Pengumuman resmi pesantren.",
+      "type": "object",
+      "properties": {
+        "judul": { "type": "string", "maxLength": 160 },
+        "isi": { "type": "string", "maxLength": 1200 },
+        "kategori": { "type": "string", "enum": ["Umum", "Akademik", "Tahfidz", "Asrama", "Keuangan", "Kesehatan"] },
+        "sasaran": { "type": "string", "maxLength": 80 },
+        "prioritas": { "type": "string", "enum": ["Normal", "Penting", "Mendesak"] },
+        "tanggal": { "type": "string", "maxLength": 20 },
+        "penulis": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["judul", "isi", "kategori", "prioritas", "tanggal"]
+    },
+    "Jadwal": {
+      "title": "Jadwal",
+      "description": "Jadwal kegiatan harian, mingguan, piket, kebersihan, olahraga, kajian, dan ujian.",
+      "type": "object",
+      "properties": {
+        "jenis": { "type": "string", "enum": ["Harian", "Mingguan", "Piket Kamar", "Kebersihan", "Olahraga", "Kajian", "Ujian"] },
+        "hari": { "type": "string", "maxLength": 30 },
+        "waktu": { "type": "string", "maxLength": 40 },
+        "judul": { "type": "string", "maxLength": 140 },
+        "penanggungJawab": { "type": "string", "maxLength": 120 },
+        "lokasi": { "type": "string", "maxLength": 100 },
+        "keterangan": { "type": "string", "maxLength": 240 }
+      },
+      "required": ["jenis", "hari", "waktu", "judul"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Log aktivitas pengguna sistem.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "maxLength": 80 },
+        "module": { "type": "string", "maxLength": 60 },
+        "detail": { "type": "string", "maxLength": 300 },
+        "timestamp": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["actorUid", "actorName", "actorRole", "action", "module", "detail", "timestamp"]
+    },
+    "Pengaturan": {
+      "title": "Pengaturan",
+      "description": "Konfigurasi lembaga, tahun ajaran, dan identitas sekolah.",
+      "type": "object",
+      "properties": {
+        "namaLembaga": { "type": "string", "maxLength": 160 },
+        "judulAplikasi": { "type": "string", "maxLength": 160 },
+        "alamat": { "type": "string", "maxLength": 300 },
+        "telepon": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 120 },
+        "website": { "type": "string", "maxLength": 120 },
+        "tahunAjaran": { "type": "string", "maxLength": 30 },
+        "semester": { "type": "string", "enum": ["Ganjil", "Genap"] },
+        "pimpinanNama": { "type": "string", "maxLength": 120 },
+        "nominalSppDefault": { "type": "number" },
+        "nominalMakanDefault": { "type": "number" },
+        "nominalKegiatanDefault": { "type": "number" },
+        "demoSeeded": { "type": "boolean" }
+      },
+      "required": ["namaLembaga", "judulAplikasi", "tahunAjaran", "semester"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/User" }, "description": "Profil pengguna dan role RBAC." },
+    "/roles/{roleId}": { "schema": { "$ref": "#/entities/RoleDef" }, "description": "Daftar peran." },
+    "/permissions/{permissionId}": { "schema": { "$ref": "#/entities/PermissionDef" }, "description": "Daftar izin." },
+    "/role_permissions/{rolePermId}": { "schema": { "$ref": "#/entities/RoleDef" }, "description": "Matriks izin per peran." },
+    "/santri/{santriId}": { "schema": { "$ref": "#/entities/Santri" }, "description": "Data santri mukim." },
+    "/orang_tua/{orangTuaId}": { "schema": { "$ref": "#/entities/OrangTua" }, "description": "Data wali santri." },
+    "/pegawai/{pegawaiId}": { "schema": { "$ref": "#/entities/Pegawai" }, "description": "Data pegawai/asatidz." },
+    "/asrama/{asramaId}": { "schema": { "$ref": "#/entities/Asrama" }, "description": "Unit asrama." },
+    "/blok/{blokId}": { "schema": { "$ref": "#/entities/Blok" }, "description": "Blok dan gedung asrama." },
+    "/kamar/{kamarId}": { "schema": { "$ref": "#/entities/Kamar" }, "description": "Data kamar asrama." },
+    "/penempatan_santri/{penempatanId}": { "schema": { "$ref": "#/entities/PenempatanSantri" }, "description": "Riwayat penempatan/mutasi kamar." },
+    "/kebersihan/{kebersihanId}": { "schema": { "$ref": "#/entities/Kebersihan" }, "description": "Skor kebersihan kamar." },
+    "/kegiatan/{kegiatanId}": { "schema": { "$ref": "#/entities/Kegiatan" }, "description": "Daftar 12 kegiatan harian." },
+    "/absensi/{absensiId}": { "schema": { "$ref": "#/entities/Absensi" }, "description": "Absensi kegiatan harian." },
+    "/halaqah/{halaqahId}": { "schema": { "$ref": "#/entities/Halaqah" }, "description": "Kelompok halaqah tahfidz." },
+    "/tahfidz/{tahfidzId}": { "schema": { "$ref": "#/entities/Tahfidz" }, "description": "Setoran dan evaluasi tahfidz." },
+    "/pelanggaran/{pelanggaranId}": { "schema": { "$ref": "#/entities/Pelanggaran" }, "description": "Catatan pelanggaran disiplin." },
+    "/pembinaan/{pembinaanId}": { "schema": { "$ref": "#/entities/Pembinaan" }, "description": "Tindakan pembinaan santri." },
+    "/perizinan/{perizinanId}": { "schema": { "$ref": "#/entities/Perizinan" }, "description": "Perizinan digital santri." },
+    "/pembayaran/{pembayaranId}": { "schema": { "$ref": "#/entities/Pembayaran" }, "description": "Tagihan dan pembayaran santri." },
+    "/transaksi_keuangan/{transaksiId}": { "schema": { "$ref": "#/entities/TransaksiKeuangan" }, "description": "Buku kas pemasukan dan pengeluaran." },
+    "/kesehatan/{kesehatanId}": { "schema": { "$ref": "#/entities/Kesehatan" }, "description": "Rekam medis santri." },
+    "/obat/{obatId}": { "schema": { "$ref": "#/entities/Obat" }, "description": "Stok obat UKS." },
+    "/pengumuman/{pengumumanId}": { "schema": { "$ref": "#/entities/Pengumuman" }, "description": "Pengumuman pesantren." },
+    "/jadwal/{jadwalId}": { "schema": { "$ref": "#/entities/Jadwal" }, "description": "Jadwal kegiatan dan piket." },
+    "/activity_logs/{logId}": { "schema": { "$ref": "#/entities/ActivityLog" }, "description": "Log aktivitas sistem." },
+    "/pengaturan/{settingId}": { "schema": { "$ref": "#/entities/Pengaturan" }, "description": "Pengaturan lembaga dan konfigurasi." }
+  }
+}

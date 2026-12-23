@@ -1,0 +1,767 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Core Helper Primitives ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerified() && request.auth.token.email == 'wildanbrilian325@gmail.com';
+    }
+
+    function userDocPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function currentRole() {
+      return isBootstrapAdmin()
+        ? 'superadmin'
+        : (isVerified() && exists(userDocPath()) && get(userDocPath()).data.status == 'aktif'
+            ? get(userDocPath()).data.role
+            : 'none');
+    }
+
+    function isSuperAdmin() {
+      return currentRole() == 'superadmin';
+    }
+
+    function isPimpinan() {
+      return currentRole() in ['superadmin', 'pimpinan'];
+    }
+
+    function isAdminAsrama() {
+      return currentRole() in ['superadmin', 'admin_asrama'];
+    }
+
+    function isStaff() {
+      return currentRole() in [
+        'superadmin', 'pimpinan', 'admin_asrama', 'musyrif',
+        'ustadz_tahfidz', 'bendahara', 'kesehatan', 'wali_kelas'
+      ];
+    }
+
+    function isActiveMember() {
+      return currentRole() in [
+        'superadmin', 'pimpinan', 'admin_asrama', 'musyrif',
+        'ustadz_tahfidz', 'bendahara', 'kesehatan', 'wali_kelas',
+        'wali_santri', 'santri'
+      ];
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptNumber(data, key) {
+      return !(key in data) || (data[key] is number);
+    }
+
+    function isOptBool(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    // ---------- Entity Validators ----------
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'status'])
+        && data.keys().hasOnly(['uid', 'username', 'email', 'displayName', 'role', 'status', 'phone', 'linkedSantriId', 'linkedPegawaiId', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['superadmin', 'pimpinan', 'admin_asrama', 'musyrif', 'ustadz_tahfidz', 'bendahara', 'kesehatan', 'wali_kelas', 'wali_santri', 'santri', 'pending']
+        && data.status in ['aktif', 'nonaktif']
+        && isOptString(data, 'username', 64)
+        && isOptString(data, 'phone', 32)
+        && isOptString(data, 'linkedSantriId', 128)
+        && isOptString(data, 'linkedPegawaiId', 128)
+        && isOptString(data, 'createdAt', 40)
+        && isOptString(data, 'updatedAt', 40);
+    }
+
+    function isValidRoleDef(data) {
+      return data.keys().hasAll(['code', 'name', 'description'])
+        && data.keys().hasOnly(['code', 'name', 'description', 'permissions', 'updatedAt'])
+        && data.code is string && data.code.size() <= 40
+        && data.name is string && data.name.size() <= 80
+        && data.description is string && data.description.size() <= 300
+        && (!( 'permissions' in data ) || (data.permissions is list && data.permissions.size() <= 60))
+        && isOptString(data, 'updatedAt', 40);
+    }
+
+    function isValidPermissionDef(data) {
+      return data.keys().hasAll(['code', 'module', 'label'])
+        && data.keys().hasOnly(['code', 'module', 'label'])
+        && data.code is string && data.code.size() <= 60
+        && data.module is string && data.module.size() <= 60
+        && data.label is string && data.label.size() <= 120;
+    }
+
+    function isValidSantri(data) {
+      return data.keys().hasAll(['nis', 'namaLengkap', 'jenisKelamin', 'kelas', 'programKeahlian', 'status'])
+        && data.keys().hasOnly([
+          'nis', 'nisn', 'namaLengkap', 'jenisKelamin', 'tempatLahir', 'tanggalLahir',
+          'fotoUrl', 'alamat', 'namaAyah', 'namaIbu', 'noWaOrtu', 'asalSekolah',
+          'tahunMasuk', 'kelas', 'programKeahlian', 'status', 'kamarId', 'nomorKamar',
+          'musyrifNama', 'halaqahId', 'waliKelasNama', 'catatanKhusus', 'waliUid',
+          'santriUid', 'targetJuz', 'capaianJuz', 'poinPelanggaran', 'createdAt', 'updatedAt'
+        ])
+        && data.nis is string && data.nis.size() >= 1 && data.nis.size() <= 32
+        && data.namaLengkap is string && data.namaLengkap.size() >= 1 && data.namaLengkap.size() <= 140
+        && data.jenisKelamin in ['L', 'P']
+        && data.kelas is string && data.kelas.size() <= 30
+        && data.programKeahlian is string && data.programKeahlian.size() <= 80
+        && data.status in ['aktif', 'cuti', 'lulus', 'pindah', 'keluar']
+        && isOptString(data, 'nisn', 32)
+        && isOptString(data, 'tempatLahir', 80)
+        && isOptString(data, 'tanggalLahir', 20)
+        && isOptString(data, 'fotoUrl', 400)
+        && isOptString(data, 'alamat', 300)
+        && isOptString(data, 'namaAyah', 120)
+        && isOptString(data, 'namaIbu', 120)
+        && isOptString(data, 'noWaOrtu', 30)
+        && isOptString(data, 'asalSekolah', 120)
+        && isOptString(data, 'tahunMasuk', 10)
+        && isOptString(data, 'kamarId', 128)
+        && isOptString(data, 'nomorKamar', 40)
+        && isOptString(data, 'musyrifNama', 120)
+        && isOptString(data, 'halaqahId', 128)
+        && isOptString(data, 'waliKelasNama', 120)
+        && isOptString(data, 'catatanKhusus', 400)
+        && isOptString(data, 'waliUid', 128)
+        && isOptString(data, 'santriUid', 128)
+        && isOptNumber(data, 'targetJuz')
+        && isOptNumber(data, 'capaianJuz')
+        && isOptNumber(data, 'poinPelanggaran')
+        && isOptString(data, 'createdAt', 40)
+        && isOptString(data, 'updatedAt', 40);
+    }
+
+    function isValidOrangTua(data) {
+      return data.keys().hasAll(['santriId', 'namaAyah', 'noWa'])
+        && data.keys().hasOnly(['santriId', 'namaSantri', 'namaAyah', 'namaIbu', 'noWa', 'email', 'alamat', 'pekerjaan', 'waliUid'])
+        && data.santriId is string && data.santriId.size() <= 128
+        && data.namaAyah is string && data.namaAyah.size() <= 120
+        && data.noWa is string && data.noWa.size() <= 30
+        && isOptString(data, 'namaSantri', 140)
+        && isOptString(data, 'namaIbu', 120)
+        && isOptString(data, 'email', 160)
+        && isOptString(data, 'alamat', 300)
+        && isOptString(data, 'pekerjaan', 100)
+        && isOptString(data, 'waliUid', 128);
+    }
+
+    function isValidPegawai(data) {
+      return data.keys().hasAll(['namaLengkap', 'jenisKelamin', 'jabatan', 'status'])
+        && data.keys().hasOnly(['nip', 'namaLengkap', 'jenisKelamin', 'jabatan', 'role', 'noHp', 'email', 'status', 'userUid'])
+        && data.namaLengkap is string && data.namaLengkap.size() <= 140
+        && data.jenisKelamin in ['L', 'P']
+        && data.jabatan is string && data.jabatan.size() <= 80
+        && data.status in ['aktif', 'nonaktif']
+        && isOptString(data, 'nip', 40)
+        && isOptString(data, 'role', 40)
+        && isOptString(data, 'noHp', 30)
+        && isOptString(data, 'email', 160)
+        && isOptString(data, 'userUid', 128);
+    }
+
+    function isValidAsrama(data) {
+      return data.keys().hasAll(['kode', 'nama', 'kategori'])
+        && data.keys().hasOnly(['kode', 'nama', 'kategori', 'penanggungJawab', 'keterangan'])
+        && data.kode is string && data.kode.size() <= 30
+        && data.nama is string && data.nama.size() <= 100
+        && data.kategori in ['Putra', 'Putri']
+        && isOptString(data, 'penanggungJawab', 120)
+        && isOptString(data, 'keterangan', 240);
+    }
+
+    function isValidBlok(data) {
+      return data.keys().hasAll(['asramaId', 'kode', 'namaBlok', 'gedung'])
+        && data.keys().hasOnly(['asramaId', 'kode', 'namaBlok', 'gedung', 'jumlahLantai'])
+        && data.asramaId is string && data.asramaId.size() <= 128
+        && data.kode is string && data.kode.size() <= 30
+        && data.namaBlok is string && data.namaBlok.size() <= 80
+        && data.gedung is string && data.gedung.size() <= 80
+        && isOptNumber(data, 'jumlahLantai');
+    }
+
+    function isValidKamar(data) {
+      return data.keys().hasAll(['nomorKamar', 'kategori', 'kapasitas', 'status'])
+        && data.keys().hasOnly(['asramaId', 'blokId', 'namaAsrama', 'namaBlok', 'lantai', 'nomorKamar', 'kategori', 'kapasitas', 'terisi', 'penanggungJawab', 'status', 'skorKebersihan'])
+        && data.nomorKamar is string && data.nomorKamar.size() <= 40
+        && data.kategori in ['Putra', 'Putri']
+        && data.kapasitas is number && data.kapasitas >= 1 && data.kapasitas <= 100
+        && data.status in ['Tersedia', 'Penuh', 'Perbaikan', 'Nonaktif']
+        && isOptString(data, 'asramaId', 128)
+        && isOptString(data, 'blokId', 128)
+        && isOptString(data, 'namaAsrama', 100)
+        && isOptString(data, 'namaBlok', 80)
+        && isOptNumber(data, 'lantai')
+        && isOptNumber(data, 'terisi')
+        && isOptString(data, 'penanggungJawab', 120)
+        && isOptNumber(data, 'skorKebersihan');
+    }
+
+    function isValidPenempatan(data) {
+      return data.keys().hasAll(['santriId', 'namaSantri', 'kamarTujuan', 'tanggal', 'jenis'])
+        && data.keys().hasOnly(['santriId', 'namaSantri', 'kamarAsal', 'kamarTujuanId', 'kamarTujuan', 'tanggal', 'jenis', 'keterangan', 'petugas'])
+        && data.santriId is string && data.santriId.size() <= 128
+        && data.namaSantri is string && data.namaSantri.size() <= 140
+        && data.kamarTujuan is string && data.kamarTujuan.size() <= 40
+        && data.tanggal is string && data.tanggal.size() <= 20
+        && data.jenis in ['Penempatan Baru', 'Mutasi', 'Keluar']
+        && isOptString(data, 'kamarAsal', 40)
+        && isOptString(data, 'kamarTujuanId', 128)
+        && isOptString(data, 'keterangan', 240)
+        && isOptString(data, 'petugas', 120);
+    }
+
+    function isValidKebersihan(data) {
+      return data.keys().hasAll(['kamarId', 'nomorKamar', 'tanggal', 'skor', 'predikat'])
+        && data.keys().hasOnly(['kamarId', 'nomorKamar', 'tanggal', 'skor', 'predikat', 'catatan', 'penilai'])
+        && data.kamarId is string && data.kamarId.size() <= 128
+        && data.nomorKamar is string && data.nomorKamar.size() <= 40
+        && data.tanggal is string && data.tanggal.size() <= 20
+        && data.skor is number && data.skor >= 0 && data.skor <= 100
+        && data.predikat in ['Sangat Bersih', 'Bersih', 'Cukup', 'Perlu Pembinaan']
+        && isOptString(data, 'catatan', 300)
+        && isOptString(data, 'penilai', 120);
+    }
+
+    function isValidKegiatan(data) {
+      return data.keys().hasAll(['kode', 'nama', 'waktuMulai', 'waktuSelesai'])
+        && data.keys().hasOnly(['kode', 'nama', 'waktuMulai', 'waktuSelesai', 'kategori', 'urutan'])
+        && data.kode is string && data.kode.size() <= 40
+        && data.nama is string && data.nama.size() <= 100
+        && data.waktuMulai is string && data.waktuMulai.size() <= 10
+        && data.waktuSelesai is string && data.waktuSelesai.size() <= 10
+        && isOptString(data, 'kategori', 40)
+        && isOptNumber(data, 'urutan');
+    }
+
+    function isValidAbsensi(data) {
+      return data.keys().hasAll(['santriId', 'namaSantri', 'tanggal', 'kegiatanNama', 'status'])
+        && data.keys().hasOnly(['santriId', 'nis', 'namaSantri', 'kelas', 'tanggal', 'kegiatanKode', 'kegiatanNama', 'status', 'catatan', 'pencatat', 'waliUid', 'santriUid'])
+        && data.santriId is string && data.santriId.size() <= 128
+        && data.namaSantri is string && data.namaSantri.size() <= 140
+        && data.tanggal is string && data.tanggal.size() <= 20
+        && data.kegiatanNama is string && data.kegiatanNama.size() <= 100
+        && data.status in ['Hadir', 'Izin', 'Sakit', 'Alfa', 'Terlambat']
+        && isOptString(data, 'nis', 32)
+        && isOptString(data, 'kelas', 30)
+        && isOptString(data, 'kegiatanKode', 40)
+        && isOptString(data, 'catatan', 240)
+        && isOptString(data, 'pencatat', 120)
+        && isOptString(data, 'waliUid', 128)
+        && isOptString(data, 'santriUid', 128);
+    }
+
+    function isValidHalaqah(data) {
+      return data.keys().hasAll(['nama', 'pembimbing', 'kategori', 'targetSemester'])
+        && data.keys().hasOnly(['nama', 'pembimbing', 'pembimbingUid', 'kategori', 'targetSemester', 'jadwal', 'lokasi', 'jumlahSantri'])
+        && data.nama is string && data.nama.size() <= 100
+        && data.pembimbing is string && data.pembimbing.size() <= 120
+        && data.kategori in ['Putra', 'Putri']
+        && data.targetSemester is string && data.targetSemester.size() <= 80
+        && isOptString(data, 'pembimbingUid', 128)
+        && isOptString(data, 'jadwal', 120)
+        && isOptString(data, 'lokasi', 100)
+        && isOptNumber(data, 'jumlahSantri');
+    }
+
+    function isValidTahfidz(data) {
+      return data.keys().hasAll(['santriId', 'namaSantri', 'tanggal', 'jenis', 'juz', 'surah', 'nilaiAkhir'])
+        && data.keys().hasOnly([
+          'santriId', 'namaSantri', 'halaqahId', 'halaqahNama', 'tanggal', 'jenis',
+          'juz', 'surah', 'ayatAwal', 'ayatAkhir', 'nilaiKelancaran', 'nilaiTajwid',
+          'nilaiMakhraj', 'nilaiAkhir', 'predikat', 'ustadzNama', 'catatan', 'waliUid', 'santriUid'
+        ])
+        && data.santriId is string && data.santriId.size() <= 128
+        && data.namaSantri is string && data.namaSantri.size() <= 140
+        && data.tanggal is string && data.tanggal.size() <= 20
+        && data.jenis in ['Setoran Hafalan', 'Murojaah', 'Tahsin', 'Ujian Hafalan']
+        && data.juz is number && data.juz >= 1 && data.juz <= 30
+        && data.surah is string && data.surah.size() <= 60
+        && data.nilaiAkhir is number && data.nilaiAkhir >= 0 && data.nilaiAkhir <= 100
+        && isOptString(data, 'halaqahId', 128)
+        && isOptString(data, 'halaqahNama', 100)
+        && isOptNumber(data, 'ayatAwal')
+        && isOptNumber(data, 'ayatAkhir')
+        && isOptNumber(data, 'nilaiKelancaran')
+        && isOptNumber(data, 'nilaiTajwid')
+        && isOptNumber(data, 'nilaiMakhraj')
+        && isOptString(data, 'predikat', 30)
+        && isOptString(data, 'ustadzNama', 120)
+        && isOptString(data, 'catatan', 300)
+        && isOptString(data, 'waliUid', 128)
+        && isOptString(data, 'santriUid', 128);
+    }
+
+    function isValidPelanggaran(data) {
+      return data.keys().hasAll(['santriId', 'namaSantri', 'tanggal', 'kategori', 'jenis', 'poin', 'status'])
+        && data.keys().hasOnly([
+          'santriId', 'namaSantri', 'kelas', 'tanggal', 'kategori', 'jenis', 'poin',
+          'pelapor', 'kronologi', 'tindakanPembinaan', 'buktiCatatan', 'status', 'waliUid', 'santriUid'
+        ])
+        && data.santriId is string && data.santriId.size() <= 128
+        && data.namaSantri is string && data.namaSantri.size() <= 140
+        && data.tanggal is string && data.tanggal.size() <= 20
+        && data.kategori in ['Ringan', 'Sedang', 'Berat']
+        && data.jenis is string && data.jenis.size() <= 120
+        && data.poin is number && data.poin >= 0 && data.poin <= 500
+        && data.status in ['Dilaporkan', 'Dalam Pembinaan', 'Selesai']
+        && isOptString(data, 'kelas', 30)
+        && isOptString(data, 'pelapor', 120)
+        && isOptString(data, 'kronologi', 400)
+        && isOptString(data, 'tindakanPembinaan', 300)
+        && isOptString(data, 'buktiCatatan', 300)
+        && isOptString(data, 'waliUid', 128)
+        && isOptString(data, 'santriUid', 128);
+    }
+
+    function isValidPembinaan(data) {
+      return data.keys().hasAll(['santriId', 'namaSantri', 'tanggal', 'pembina', 'bentukPembinaan'])
+        && data.keys().hasOnly(['santriId', 'namaSantri', 'pelanggaranId', 'tanggal', 'pembina', 'bentukPembinaan', 'catatanHasil', 'tindakLanjut'])
+        && data.santriId is string && data.santriId.size() <= 128
+        && data.namaSantri is string && data.namaSantri.size() <= 140
+        && data.tanggal is string && data.tanggal.size() <= 20
+        && data.pembina is string && data.pembina.size() <= 120
+        && data.bentukPembinaan is string && data.bentukPembinaan.size() <= 200
+        && isOptString(data, 'pelanggaranId', 128)
+        && isOptString(data, 'catatanHasil', 400)
+        && isOptString(data, 'tindakLanjut', 240);
+    }
+
+    function isValidPerizinan(data) {
+      return data.keys().hasAll(['santriId', 'namaSantri', 'jenisIzin', 'alasan', 'tanggalMulai', 'rencanaKembali', 'status'])
+        && data.keys().hasOnly([
+          'santriId', 'namaSantri', 'kelas', 'nomorKamar', 'jenisIzin', 'alasan', 'penjemput',
+          'noHpPenjemput', 'tanggalMulai', 'rencanaKembali', 'waktuKeluarAktual',
+          'waktuKembaliAktual', 'status', 'verifikatorMusyrif', 'penyetujuAdmin',
+          'catatanPersetujuan', 'pemohonUid', 'waliUid', 'santriUid'
+        ])
+        && data.santriId is string && data.santriId.size() <= 128
+        && data.namaSantri is string && data.namaSantri.size() <= 140
+        && data.jenisIzin in ['Izin Pulang', 'Izin Berobat', 'Izin Keluar Sementara', 'Izin Keperluan Keluarga', 'Izin Kegiatan Sekolah']
+        && data.alasan is string && data.alasan.size() <= 400
+        && data.tanggalMulai is string && data.tanggalMulai.size() <= 20
+        && data.rencanaKembali is string && data.rencanaKembali.size() <= 25
+        && data.status in ['Diajukan', 'Terverifikasi Musyrif', 'Disetujui', 'Ditolak', 'Sedang di Luar', 'Kembali Tepat Waktu', 'Terlambat Kembali']
+        && isOptString(data, 'kelas', 30)
+        && isOptString(data, 'nomorKamar', 40)
+        && isOptString(data, 'penjemput', 120)
+        && isOptString(data, 'noHpPenjemput', 30)
+        && isOptString(data, 'waktuKeluarAktual', 25)
+        && isOptString(data, 'waktuKembaliAktual', 25)
+        && isOptString(data, 'verifikatorMusyrif', 120)
+        && isOptString(data, 'penyetujuAdmin', 120)
+        && isOptString(data, 'catatanPersetujuan', 300)
+        && isOptString(data, 'pemohonUid', 128)
+        && isOptString(data, 'waliUid', 128)
+        && isOptString(data, 'santriUid', 128);
+    }
+
+    function isValidPembayaran(data) {
+      return data.keys().hasAll(['santriId', 'namaSantri', 'jenis', 'periode', 'nominal', 'dibayar', 'status'])
+        && data.keys().hasOnly([
+          'kodeKuitansi', 'santriId', 'nis', 'namaSantri', 'kelas', 'jenis', 'periode',
+          'nominal', 'dibayar', 'status', 'metode', 'tanggalBayar', 'bendaharaNama',
+          'keterangan', 'waliUid', 'santriUid'
+        ])
+        && data.santriId is string && data.santriId.size() <= 128
+        && data.namaSantri is string && data.namaSantri.size() <= 140
+        && data.jenis in ['SPP Asrama', 'Uang Makan', 'Uang Kegiatan', 'Pembayaran Lainnya']
+        && data.periode is string && data.periode.size() <= 30
+        && data.nominal is number && data.nominal >= 0
+        && data.dibayar is number && data.dibayar >= 0
+        && data.status in ['Belum Lunas', 'Sebagian', 'Lunas']
+        && isOptString(data, 'kodeKuitansi', 40)
+        && isOptString(data, 'nis', 32)
+        && isOptString(data, 'kelas', 30)
+        && isOptString(data, 'metode', 40)
+        && isOptString(data, 'tanggalBayar', 20)
+        && isOptString(data, 'bendaharaNama', 120)
+        && isOptString(data, 'keterangan', 240)
+        && isOptString(data, 'waliUid', 128)
+        && isOptString(data, 'santriUid', 128);
+    }
+
+    function isValidTransaksi(data) {
+      return data.keys().hasAll(['tanggal', 'tipe', 'kategori', 'uraian', 'nominal'])
+        && data.keys().hasOnly(['kode', 'tanggal', 'tipe', 'kategori', 'uraian', 'nominal', 'metode', 'pencatat'])
+        && data.tanggal is string && data.tanggal.size() <= 20
+        && data.tipe in ['Pemasukan', 'Pengeluaran']
+        && data.kategori is string && data.kategori.size() <= 80
+        && data.uraian is string && data.uraian.size() <= 300
+        && data.nominal is number && data.nominal >= 0
+        && isOptString(data, 'kode', 40)
+        && isOptString(data, 'metode', 40)
+        && isOptString(data, 'pencatat', 120);
+    }
+
+    function isValidKesehatan(data) {
+      return data.keys().hasAll(['santriId', 'namaSantri', 'tanggal', 'keluhan', 'diagnosis', 'status'])
+        && data.keys().hasOnly([
+          'santriId', 'namaSantri', 'kelas', 'tanggal', 'keluhan', 'pemeriksaan',
+          'diagnosis', 'obatDiberikan', 'jadwalKontrol', 'rujukan', 'status', 'petugas',
+          'waliUid', 'santriUid'
+        ])
+        && data.santriId is string && data.santriId.size() <= 128
+        && data.namaSantri is string && data.namaSantri.size() <= 140
+        && data.tanggal is string && data.tanggal.size() <= 20
+        && data.keluhan is string && data.keluhan.size() <= 300
+        && data.diagnosis is string && data.diagnosis.size() <= 200
+        && data.status in ['Rawat UKS', 'Kontrol', 'Dirujuk', 'Sembuh']
+        && isOptString(data, 'kelas', 30)
+        && isOptString(data, 'pemeriksaan', 300)
+        && isOptString(data, 'obatDiberikan', 240)
+        && isOptString(data, 'jadwalKontrol', 30)
+        && isOptString(data, 'rujukan', 200)
+        && isOptString(data, 'petugas', 120)
+        && isOptString(data, 'waliUid', 128)
+        && isOptString(data, 'santriUid', 128);
+    }
+
+    function isValidObat(data) {
+      return data.keys().hasAll(['kode', 'namaObat', 'stok', 'satuan'])
+        && data.keys().hasOnly(['kode', 'namaObat', 'kategori', 'stok', 'satuan', 'kadaluarsa', 'keterangan'])
+        && data.kode is string && data.kode.size() <= 30
+        && data.namaObat is string && data.namaObat.size() <= 120
+        && data.stok is number && data.stok >= 0
+        && data.satuan is string && data.satuan.size() <= 30
+        && isOptString(data, 'kategori', 60)
+        && isOptString(data, 'kadaluarsa', 20)
+        && isOptString(data, 'keterangan', 200);
+    }
+
+    function isValidPengumuman(data) {
+      return data.keys().hasAll(['judul', 'isi', 'kategori', 'prioritas', 'tanggal'])
+        && data.keys().hasOnly(['judul', 'isi', 'kategori', 'sasaran', 'prioritas', 'tanggal', 'penulis'])
+        && data.judul is string && data.judul.size() <= 160
+        && data.isi is string && data.isi.size() <= 1200
+        && data.kategori in ['Umum', 'Akademik', 'Tahfidz', 'Asrama', 'Keuangan', 'Kesehatan']
+        && data.prioritas in ['Normal', 'Penting', 'Mendesak']
+        && data.tanggal is string && data.tanggal.size() <= 20
+        && isOptString(data, 'sasaran', 80)
+        && isOptString(data, 'penulis', 120);
+    }
+
+    function isValidJadwal(data) {
+      return data.keys().hasAll(['jenis', 'hari', 'waktu', 'judul'])
+        && data.keys().hasOnly(['jenis', 'hari', 'waktu', 'judul', 'penanggungJawab', 'lokasi', 'keterangan'])
+        && data.jenis in ['Harian', 'Mingguan', 'Piket Kamar', 'Kebersihan', 'Olahraga', 'Kajian', 'Ujian']
+        && data.hari is string && data.hari.size() <= 30
+        && data.waktu is string && data.waktu.size() <= 40
+        && data.judul is string && data.judul.size() <= 140
+        && isOptString(data, 'penanggungJawab', 120)
+        && isOptString(data, 'lokasi', 100)
+        && isOptString(data, 'keterangan', 240);
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorName', 'actorRole', 'action', 'module', 'detail', 'timestamp'])
+        && data.keys().hasOnly(['actorUid', 'actorName', 'actorRole', 'action', 'module', 'detail', 'timestamp'])
+        && data.actorUid is string && data.actorUid.size() <= 128
+        && data.actorName is string && data.actorName.size() <= 120
+        && data.actorRole is string && data.actorRole.size() <= 40
+        && data.action is string && data.action.size() <= 80
+        && data.module is string && data.module.size() <= 60
+        && data.detail is string && data.detail.size() <= 300
+        && data.timestamp is string && data.timestamp.size() <= 40;
+    }
+
+    function isValidPengaturan(data) {
+      return data.keys().hasAll(['namaLembaga', 'judulAplikasi', 'tahunAjaran', 'semester'])
+        && data.keys().hasOnly([
+          'namaLembaga', 'judulAplikasi', 'alamat', 'telepon', 'email', 'website',
+          'tahunAjaran', 'semester', 'pimpinanNama', 'nominalSppDefault',
+          'nominalMakanDefault', 'nominalKegiatanDefault', 'demoSeeded'
+        ])
+        && data.namaLembaga is string && data.namaLembaga.size() <= 160
+        && data.judulAplikasi is string && data.judulAplikasi.size() <= 160
+        && data.tahunAjaran is string && data.tahunAjaran.size() <= 30
+        && data.semester in ['Ganjil', 'Genap']
+        && isOptString(data, 'alamat', 300)
+        && isOptString(data, 'telepon', 40)
+        && isOptString(data, 'email', 120)
+        && isOptString(data, 'website', 120)
+        && isOptString(data, 'pimpinanNama', 120)
+        && isOptNumber(data, 'nominalSppDefault')
+        && isOptNumber(data, 'nominalMakanDefault')
+        && isOptNumber(data, 'nominalKegiatanDefault')
+        && isOptBool(data, 'demoSeeded');
+    }
+
+    // ---------- Collection Rules ----------
+
+    match /users/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (userId == request.auth.uid || isSuperAdmin() || isPimpinan() || isAdminAsrama());
+      allow list: if isVerified() && (isSuperAdmin() || isPimpinan() || isAdminAsrama());
+      allow create: if isVerified() && isValidId(userId) && isValidUser(incoming()) && (
+        isSuperAdmin() ||
+        (isBootstrapAdmin() && userId == request.auth.uid && incoming().uid == request.auth.uid) ||
+        (userId == request.auth.uid && incoming().uid == request.auth.uid && incoming().role == 'pending' && incoming().status == 'aktif')
+      );
+      allow update: if isVerified() && isValidId(userId) && isValidUser(incoming()) && (
+        isSuperAdmin() ||
+        (userId == request.auth.uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'username', 'updatedAt'])
+          && incoming().uid == existing().uid
+          && incoming().role == existing().role
+          && incoming().status == existing().status)
+      );
+      allow delete: if isSuperAdmin() && isValidId(userId) && userId != request.auth.uid;
+    }
+
+    match /roles/{roleId} {
+      allow get: if isVerified() && isValidId(roleId) && isActiveMember();
+      allow list: if isVerified() && (isStaff() || isActiveMember());
+      allow create, update: if isSuperAdmin() && isValidId(roleId) && isValidRoleDef(incoming());
+      allow delete: if isSuperAdmin() && isValidId(roleId);
+    }
+
+    match /permissions/{permissionId} {
+      allow get: if isVerified() && isValidId(permissionId) && isStaff();
+      allow list: if isVerified() && isStaff();
+      allow create, update: if isSuperAdmin() && isValidId(permissionId) && isValidPermissionDef(incoming());
+      allow delete: if isSuperAdmin() && isValidId(permissionId);
+    }
+
+    match /role_permissions/{rolePermId} {
+      allow get: if isVerified() && isValidId(rolePermId) && isActiveMember();
+      allow list: if isVerified() && isActiveMember();
+      allow create, update: if isSuperAdmin() && isValidId(rolePermId) && isValidRoleDef(incoming());
+      allow delete: if isSuperAdmin() && isValidId(rolePermId);
+    }
+
+    match /santri/{santriId} {
+      allow get: if isVerified() && isValidId(santriId) && (
+        isStaff() || existing().waliUid == request.auth.uid || existing().santriUid == request.auth.uid
+      );
+      allow list: if isVerified() && (
+        isStaff() || resource.data.waliUid == request.auth.uid || resource.data.santriUid == request.auth.uid
+      );
+      allow create: if isVerified() && isValidId(santriId) && isValidSantri(incoming()) && isAdminAsrama();
+      allow update: if isVerified() && isValidId(santriId) && isValidSantri(incoming()) && (
+        isAdminAsrama() ||
+        (currentRole() == 'ustadz_tahfidz' && incoming().diff(existing()).affectedKeys().hasOnly(['capaianJuz', 'targetJuz', 'halaqahId', 'updatedAt'])) ||
+        (currentRole() == 'musyrif' && incoming().diff(existing()).affectedKeys().hasOnly(['poinPelanggaran', 'catatanKhusus', 'updatedAt']))
+      );
+      allow delete: if isSuperAdmin() && isValidId(santriId);
+    }
+
+    match /orang_tua/{orangTuaId} {
+      allow get: if isVerified() && isValidId(orangTuaId) && (isStaff() || existing().waliUid == request.auth.uid);
+      allow list: if isVerified() && (isStaff() || resource.data.waliUid == request.auth.uid);
+      allow create, update: if isVerified() && isValidId(orangTuaId) && isValidOrangTua(incoming()) && isAdminAsrama();
+      allow delete: if isAdminAsrama() && isValidId(orangTuaId);
+    }
+
+    match /pegawai/{pegawaiId} {
+      allow get: if isVerified() && isValidId(pegawaiId) && isStaff();
+      allow list: if isVerified() && isStaff();
+      allow create, update: if isVerified() && isValidId(pegawaiId) && isValidPegawai(incoming()) && (isSuperAdmin() || isAdminAsrama());
+      allow delete: if isSuperAdmin() && isValidId(pegawaiId);
+    }
+
+    match /asrama/{asramaId} {
+      allow get: if isVerified() && isValidId(asramaId) && isActiveMember();
+      allow list: if isVerified() && isActiveMember();
+      allow create, update: if isVerified() && isValidId(asramaId) && isValidAsrama(incoming()) && isAdminAsrama();
+      allow delete: if isAdminAsrama() && isValidId(asramaId);
+    }
+
+    match /blok/{blokId} {
+      allow get: if isVerified() && isValidId(blokId) && isActiveMember();
+      allow list: if isVerified() && isActiveMember();
+      allow create, update: if isVerified() && isValidId(blokId) && isValidBlok(incoming()) && isAdminAsrama();
+      allow delete: if isAdminAsrama() && isValidId(blokId);
+    }
+
+    match /kamar/{kamarId} {
+      allow get: if isVerified() && isValidId(kamarId) && isActiveMember();
+      allow list: if isVerified() && isActiveMember();
+      allow create: if isVerified() && isValidId(kamarId) && isValidKamar(incoming()) && isAdminAsrama();
+      allow update: if isVerified() && isValidId(kamarId) && isValidKamar(incoming()) && (
+        isAdminAsrama() ||
+        (currentRole() == 'musyrif' && incoming().diff(existing()).affectedKeys().hasOnly(['skorKebersihan', 'status']))
+      );
+      allow delete: if isAdminAsrama() && isValidId(kamarId);
+    }
+
+    match /penempatan_santri/{penempatanId} {
+      allow get: if isVerified() && isValidId(penempatanId) && isStaff();
+      allow list: if isVerified() && isStaff();
+      allow create, update: if isVerified() && isValidId(penempatanId) && isValidPenempatan(incoming()) && isAdminAsrama();
+      allow delete: if isSuperAdmin() && isValidId(penempatanId);
+    }
+
+    match /kebersihan/{kebersihanId} {
+      allow get: if isVerified() && isValidId(kebersihanId) && isActiveMember();
+      allow list: if isVerified() && isActiveMember();
+      allow create, update: if isVerified() && isValidId(kebersihanId) && isValidKebersihan(incoming()) && currentRole() in ['superadmin', 'admin_asrama', 'musyrif'];
+      allow delete: if isAdminAsrama() && isValidId(kebersihanId);
+    }
+
+    match /kegiatan/{kegiatanId} {
+      allow get: if isVerified() && isValidId(kegiatanId) && isActiveMember();
+      allow list: if isVerified() && isActiveMember();
+      allow create, update: if isVerified() && isValidId(kegiatanId) && isValidKegiatan(incoming()) && isAdminAsrama();
+      allow delete: if isSuperAdmin() && isValidId(kegiatanId);
+    }
+
+    match /absensi/{absensiId} {
+      allow get: if isVerified() && isValidId(absensiId) && (
+        isStaff() || existing().waliUid == request.auth.uid || existing().santriUid == request.auth.uid
+      );
+      allow list: if isVerified() && (
+        isStaff() || resource.data.waliUid == request.auth.uid || resource.data.santriUid == request.auth.uid
+      );
+      allow create, update: if isVerified() && isValidId(absensiId) && isValidAbsensi(incoming()) && currentRole() in ['superadmin', 'admin_asrama', 'musyrif', 'wali_kelas'];
+      allow delete: if isAdminAsrama() && isValidId(absensiId);
+    }
+
+    match /halaqah/{halaqahId} {
+      allow get: if isVerified() && isValidId(halaqahId) && isActiveMember();
+      allow list: if isVerified() && isActiveMember();
+      allow create, update: if isVerified() && isValidId(halaqahId) && isValidHalaqah(incoming()) && currentRole() in ['superadmin', 'admin_asrama', 'ustadz_tahfidz'];
+      allow delete: if currentRole() in ['superadmin', 'admin_asrama'] && isValidId(halaqahId);
+    }
+
+    match /tahfidz/{tahfidzId} {
+      allow get: if isVerified() && isValidId(tahfidzId) && (
+        isStaff() || existing().waliUid == request.auth.uid || existing().santriUid == request.auth.uid
+      );
+      allow list: if isVerified() && (
+        isStaff() || resource.data.waliUid == request.auth.uid || resource.data.santriUid == request.auth.uid
+      );
+      allow create, update: if isVerified() && isValidId(tahfidzId) && isValidTahfidz(incoming()) && currentRole() in ['superadmin', 'ustadz_tahfidz', 'pimpinan'];
+      allow delete: if currentRole() in ['superadmin', 'ustadz_tahfidz'] && isValidId(tahfidzId);
+    }
+
+    match /pelanggaran/{pelanggaranId} {
+      allow get: if isVerified() && isValidId(pelanggaranId) && (
+        isStaff() || existing().waliUid == request.auth.uid || existing().santriUid == request.auth.uid
+      );
+      allow list: if isVerified() && (
+        isStaff() || resource.data.waliUid == request.auth.uid || resource.data.santriUid == request.auth.uid
+      );
+      allow create, update: if isVerified() && isValidId(pelanggaranId) && isValidPelanggaran(incoming()) && currentRole() in ['superadmin', 'admin_asrama', 'musyrif', 'wali_kelas'];
+      allow delete: if isAdminAsrama() && isValidId(pelanggaranId);
+    }
+
+    match /pembinaan/{pembinaanId} {
+      allow get: if isVerified() && isValidId(pembinaanId) && isStaff();
+      allow list: if isVerified() && isStaff();
+      allow create, update: if isVerified() && isValidId(pembinaanId) && isValidPembinaan(incoming()) && currentRole() in ['superadmin', 'admin_asrama', 'musyrif', 'wali_kelas'];
+      allow delete: if isAdminAsrama() && isValidId(pembinaanId);
+    }
+
+    match /perizinan/{perizinanId} {
+      allow get: if isVerified() && isValidId(perizinanId) && (
+        isStaff() || existing().pemohonUid == request.auth.uid || existing().waliUid == request.auth.uid || existing().santriUid == request.auth.uid
+      );
+      allow list: if isVerified() && (
+        isStaff() || resource.data.pemohonUid == request.auth.uid || resource.data.waliUid == request.auth.uid || resource.data.santriUid == request.auth.uid
+      );
+      allow create: if isVerified() && isValidId(perizinanId) && isValidPerizinan(incoming()) && (
+        currentRole() in ['superadmin', 'admin_asrama', 'musyrif'] ||
+        (currentRole() in ['wali_santri', 'santri'] && incoming().status == 'Diajukan' && incoming().pemohonUid == request.auth.uid)
+      );
+      allow update: if isVerified() && isValidId(perizinanId) && isValidPerizinan(incoming()) && (
+        isAdminAsrama() ||
+        (currentRole() == 'musyrif' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'verifikatorMusyrif', 'waktuKeluarAktual', 'waktuKembaliAktual', 'catatanPersetujuan']))
+      );
+      allow delete: if isAdminAsrama() && isValidId(perizinanId);
+    }
+
+    match /pembayaran/{pembayaranId} {
+      allow get: if isVerified() && isValidId(pembayaranId) && (
+        currentRole() in ['superadmin', 'pimpinan', 'bendahara', 'admin_asrama'] ||
+        existing().waliUid == request.auth.uid || existing().santriUid == request.auth.uid
+      );
+      allow list: if isVerified() && (
+        currentRole() in ['superadmin', 'pimpinan', 'bendahara', 'admin_asrama'] ||
+        resource.data.waliUid == request.auth.uid || resource.data.santriUid == request.auth.uid
+      );
+      allow create, update: if isVerified() && isValidId(pembayaranId) && isValidPembayaran(incoming()) && currentRole() in ['superadmin', 'bendahara'];
+      allow delete: if currentRole() in ['superadmin', 'bendahara'] && isValidId(pembayaranId);
+    }
+
+    match /transaksi_keuangan/{transaksiId} {
+      allow get: if isVerified() && isValidId(transaksiId) && currentRole() in ['superadmin', 'pimpinan', 'bendahara'];
+      allow list: if isVerified() && currentRole() in ['superadmin', 'pimpinan', 'bendahara'];
+      allow create, update: if isVerified() && isValidId(transaksiId) && isValidTransaksi(incoming()) && currentRole() in ['superadmin', 'bendahara'];
+      allow delete: if isSuperAdmin() && isValidId(transaksiId);
+    }
+
+    match /kesehatan/{kesehatanId} {
+      allow get: if isVerified() && isValidId(kesehatanId) && (
+        currentRole() in ['superadmin', 'pimpinan', 'admin_asrama', 'kesehatan', 'musyrif'] ||
+        existing().waliUid == request.auth.uid || existing().santriUid == request.auth.uid
+      );
+      allow list: if isVerified() && (
+        currentRole() in ['superadmin', 'pimpinan', 'admin_asrama', 'kesehatan', 'musyrif'] ||
+        resource.data.waliUid == request.auth.uid || resource.data.santriUid == request.auth.uid
+      );
+      allow create, update: if isVerified() && isValidId(kesehatanId) && isValidKesehatan(incoming()) && currentRole() in ['superadmin', 'kesehatan', 'admin_asrama'];
+      allow delete: if currentRole() in ['superadmin', 'kesehatan'] && isValidId(kesehatanId);
+    }
+
+    match /obat/{obatId} {
+      allow get: if isVerified() && isValidId(obatId) && isStaff();
+      allow list: if isVerified() && isStaff();
+      allow create, update: if isVerified() && isValidId(obatId) && isValidObat(incoming()) && currentRole() in ['superadmin', 'kesehatan'];
+      allow delete: if currentRole() in ['superadmin', 'kesehatan'] && isValidId(obatId);
+    }
+
+    match /pengumuman/{pengumumanId} {
+      allow get: if isVerified() && isValidId(pengumumanId) && isActiveMember();
+      allow list: if isVerified() && isActiveMember();
+      allow create, update: if isVerified() && isValidId(pengumumanId) && isValidPengumuman(incoming()) && currentRole() in ['superadmin', 'pimpinan', 'admin_asrama', 'musyrif', 'ustadz_tahfidz', 'bendahara', 'kesehatan'];
+      allow delete: if currentRole() in ['superadmin', 'pimpinan', 'admin_asrama'] && isValidId(pengumumanId);
+    }
+
+    match /jadwal/{jadwalId} {
+      allow get: if isVerified() && isValidId(jadwalId) && isActiveMember();
+      allow list: if isVerified() && isActiveMember();
+      allow create, update: if isVerified() && isValidId(jadwalId) && isValidJadwal(incoming()) && currentRole() in ['superadmin', 'admin_asrama', 'musyrif', 'ustadz_tahfidz'];
+      allow delete: if isAdminAsrama() && isValidId(jadwalId);
+    }
+
+    match /activity_logs/{logId} {
+      allow get: if isVerified() && isValidId(logId) && (isSuperAdmin() || isPimpinan());
+      allow list: if isVerified() && (isSuperAdmin() || isPimpinan());
+      allow create: if isVerified() && isValidId(logId) && isValidActivityLog(incoming()) && isActiveMember() && incoming().actorUid == request.auth.uid;
+      allow update: if false;
+      allow delete: if isSuperAdmin() && isValidId(logId);
+    }
+
+    match /pengaturan/{settingId} {
+      allow get: if isVerified() && isValidId(settingId) && isActiveMember();
+      allow list: if isVerified() && isActiveMember();
+      allow create, update: if isSuperAdmin() && isValidId(settingId) && isValidPengaturan(incoming());
+      allow delete: if isSuperAdmin() && isValidId(settingId);
+    }
+  }
+}

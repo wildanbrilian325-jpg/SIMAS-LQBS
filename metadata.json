@@ -1,0 +1,6 @@
+{
+  "name": "SIM Asrama SMK IT LQBS",
+  "description": "Sistem Informasi Manajemen Asrama Pesantren SMK IT Lampung Qur'anic Bilingual School untuk pengelolaan administrasi, kepengasuhan, tahfidz, kedisiplinan, perizinan, keuangan, dan kesehatan santri.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
